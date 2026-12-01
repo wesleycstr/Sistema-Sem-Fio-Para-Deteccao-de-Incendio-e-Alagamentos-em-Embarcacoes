@@ -7,6 +7,7 @@ header("Content-Type: application/json");
 
 include "conexao.php";
 
+
 // ======================================================
 // CABEÇALHOS
 // ======================================================
@@ -171,6 +172,7 @@ foreach($dados["eventos"] as $evento){
     $stmt->execute();
 
 }
+
 
 // ======================================================
 // RESPOSTA

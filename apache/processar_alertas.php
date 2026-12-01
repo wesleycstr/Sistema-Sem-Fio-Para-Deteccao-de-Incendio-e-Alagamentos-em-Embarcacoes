@@ -29,12 +29,13 @@ function processarAlertas($conn)
 
             sensores.executar_script,
             sensores.script_alarme,
+            sensores.alarme_sonoro,
 
             dados.temperatura,
             dados.umidade,
             dados.gas_co,
 
-            alarme.status AS status_atual
+            sensores.estado AS status_atual
 
         FROM sensores
 
@@ -53,10 +54,6 @@ function processarAlertas($conn)
             LIMIT 1
 
         )
-
-        LEFT JOIN alarme
-
-        ON alarme.id_sensor = sensores.id
 
     ";
 
@@ -374,27 +371,17 @@ function processarAlertas($conn)
 
         /*
         ================================================
-        ATUALIZA TABELA ALARME
+        ATUALIZA O ESTADO NA TABELA SENSORES
         ================================================
         */
 
         $sqlUpdate = "
 
-            INSERT INTO alarme
-            (
-                id_sensor,
-                status
-            )
+            UPDATE sensores
 
-            VALUES
-            (
-                '$idSensor',
-                '$status'
-            )
+            SET estado = '$status'
 
-            ON DUPLICATE KEY UPDATE
-
-                status='$status'
+            WHERE id = '$idSensor'
 
         ";
 
@@ -403,7 +390,7 @@ function processarAlertas($conn)
 
             error_log(
 
-                "Erro ao atualizar alarme do sensor " .
+                "Erro ao atualizar estado do sensor ambiental " .
                 $idSensor .
                 ": " .
                 $conn->error

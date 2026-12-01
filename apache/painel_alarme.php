@@ -555,6 +555,12 @@ tr{
 
 }
 
+tr.alarme{
+    animation:piscar 1s infinite;
+    color:white;
+    font-weight:bold;
+}
+
 </style>
 
 </head>
@@ -1240,26 +1246,133 @@ function salvarOrdemCards(){
 let arrastando = false;
 let sortable = null;
 let sortableCriado = false;
-let alarmeEventoAnterior = false;
 
-const audioAlarmeEvento = new Audio(
-    "alarme.mp3"
-);
+// Estado consolidado dos alarmes recebidos pelo SSE.
+let alarmeEventoAtual = false;
+let alarmeAmbientalAtual = false;
+let audioAlarmeDesbloqueado = false;
 
-audioAlarmeEvento.loop = true;
-// Cria a conexão SSE
+const audioAlarme = document.getElementById("somAlarme");
+audioAlarme.loop = true;
+
+/*
+ * O navegador exige uma interação do usuário antes de permitir
+ * a reprodução automática de áudio.
+ *
+ * O primeiro clique libera o áudio de forma silenciosa.
+ */
+function desbloquearAudioAlarme(){
+
+    if(audioAlarmeDesbloqueado){
+        return;
+    }
+
+    audioAlarme.muted = true;
+
+    const tentativa = audioAlarme.play();
+
+    if(tentativa !== undefined){
+        tentativa.then(function(){
+
+            audioAlarme.pause();
+            audioAlarme.currentTime = 0;
+            audioAlarme.muted = false;
+            audioAlarmeDesbloqueado = true;
+
+            document.removeEventListener(
+                "click",
+                desbloquearAudioAlarme
+            );
+
+            // Se já existir algum alarme ativo, inicia o som agora.
+            atualizarAudioAlarme();
+
+            console.log("Áudio de alarmes liberado pelo usuário.");
+
+        }).catch(function(error){
+
+            audioAlarme.muted = false;
+
+            console.log(
+                "Não foi possível liberar o áudio. " +
+                "Uma nova interação será necessária:",
+                error
+            );
+
+        });
+    }
+}
+
+document.addEventListener("click", desbloquearAudioAlarme);
+
+
+/*
+ * O som permanece ativo enquanto houver pelo menos um alarme
+ * ambiental ou de evento habilitado e em condição de alarme.
+ */
+function atualizarAudioAlarme(){
+
+    const existeAlarmeAtivo =
+        alarmeEventoAtual || alarmeAmbientalAtual;
+
+    if(!existeAlarmeAtivo){
+
+        if(!audioAlarme.paused){
+            audioAlarme.pause();
+            audioAlarme.currentTime = 0;
+            console.log("Áudio dos alarmes desativado.");
+        }
+
+        return;
+    }
+
+    if(!audioAlarmeDesbloqueado){
+        return;
+    }
+
+    if(audioAlarme.paused){
+
+        audioAlarme.play().catch(function(error){
+
+            console.log(
+                "O navegador bloqueou a reprodução do alarme:",
+                error
+            );
+
+        });
+
+        console.log("Áudio dos alarmes ativado.");
+    }
+}
+
+
+// Cria a conexão SSE.
 const source = new EventSource("stream.php");
 
 source.onmessage = function(event){
 
+    const dados = JSON.parse(event.data);
+
+    /*
+     * Atualiza os estados sonoros antes da verificação de arraste.
+     * Assim, o alarme continua sendo monitorado mesmo durante
+     * a reorganização das linhas da tabela.
+     */
+    alarmeEventoAtual =
+        dados.alarmeEvento === true;
+
+    alarmeAmbientalAtual =
+        dados.alarmeAmbiental === true;
+
+    atualizarAudioAlarme();
+
+    console.log("Dados recebidos pelo SSE:", dados);
+    console.log("Alarme de evento:", alarmeEventoAtual);
+    console.log("Alarme ambiental:", alarmeAmbientalAtual);
+
     if(arrastando){
         return;
     }
-
-    const dados = JSON.parse(event.data);
-
-    console.log("Dados recebidos pelo SSE:", dados);
-    console.log("alarmeEvento:", dados.alarmeEvento);
 
     // ==========================================
     // ATUALIZA TABELA DE SENSORES
@@ -1270,13 +1383,17 @@ source.onmessage = function(event){
 
 
     // ==========================================
-    // ATUALIZA CARDS
+    // ATUALIZA CARDS AMBIENTAIS
     // ==========================================
 
     document.getElementById("painelSensores").innerHTML =
         dados.cards;
 
-    // Atualiza o grid exclusivo dos sensores de eventos
+
+    // ==========================================
+    // ATUALIZA GRID DE EVENTOS
+    // ==========================================
+
     document.getElementById("painelEventos").innerHTML =
         dados.cardsEventos || "";
 
@@ -1290,82 +1407,15 @@ source.onmessage = function(event){
 
 
     // ==========================================
-    // ALARME SONORO DOS EVENTOS
-    // ==========================================
-
-    const alarmeEventoAtual =
-        dados.alarmeEvento === true;
-
-
-    // ==========================================
-    // EVENTO ACABOU DE SER ATIVADO
-    // false → true
-    // ==========================================
-
-    if(
-        alarmeEventoAtual &&
-        !alarmeEventoAnterior
-    ){
-
-        console.log(
-            "🔊 Alarme de evento ativado"
-        );
-
-        audioAlarmeEvento
-            .play()
-            .catch(function(error){
-
-                console.log(
-                    "Navegador bloqueou o áudio:",
-                    error
-                );
-
-            });
-
-    }
-
-
-    // ==========================================
-    // TODOS OS EVENTOS FORAM NORMALIZADOS
-    // true → false
-    // ==========================================
-
-    if(
-        !alarmeEventoAtual &&
-        alarmeEventoAnterior
-    ){
-
-        console.log(
-            "🔇 Alarme de evento desativado"
-        );
-
-        audioAlarmeEvento.pause();
-
-        audioAlarmeEvento.currentTime = 0;
-
-    }
-
-
-    // ==========================================
-    // GUARDA O ESTADO ATUAL
-    // ==========================================
-
-    alarmeEventoAnterior =
-        alarmeEventoAtual;
-
-
-    // ==========================================
     // SORTABLE
     // ==========================================
 
     if(!sortableCriado){
 
         iniciarSortable();
-
         iniciarSortableCards();
 
         sortableCriado = true;
-
     }
 
 };

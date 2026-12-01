@@ -40,16 +40,14 @@ SELECT
     sensores.id,
     sensores.device_token,
     sensores.localizacao,
-    alarme.status,
+    sensores.estado AS status,
+    sensores.alarme_sonoro,
     dados.temperatura,
     dados.umidade,
     dados.gas_co,
     dados.data_hora
 
 FROM sensores
-
-LEFT JOIN alarme
-ON sensores.id = alarme.id_sensor
 
 LEFT JOIN dados
 ON dados.id = (
@@ -73,8 +71,17 @@ $cards = "";
 
 $erroSensores = false;
 $erroEventos = false;
+$alarmeSonoroAmbiental = false;
 
 while($row = $result->fetch_assoc()){
+
+    // Alarme ambiental sonoro: estado 3 (ALARME) e som habilitado.
+    if(
+        intval($row['status']) === 3 &&
+        intval($row['alarme_sonoro']) === 1
+    ){
+        $alarmeSonoroAmbiental = true;
+    }
 
     $classe = "";
     $cor = "#161616";
@@ -408,7 +415,7 @@ if(!$resultEventos){
                 time() - $ultimaAtualizacao;
 
             $offline =
-                $diferenca > 10; //Ajuste para que o sensor seja considerado offline
+                $diferenca > 60; //Ajuste para que o sensor seja considerado offline
 
         }
 
@@ -472,19 +479,19 @@ if(!$resultEventos){
 
                 switch($row['nivel_evento']){
 
-                    case "informacao":
+                    case "Informação":
 
                         $cor = "#1565c0";
 
                         break;
 
-                    case "atencao":
+                    case "Atenção":
 
                         $cor = "#f9a825";
 
                         break;
 
-                    case "critico":
+                    case "Crítico":
 
                         $cor = "#c62828";
 
@@ -508,19 +515,19 @@ if(!$resultEventos){
 
         switch($row['nivel_evento']){
 
-            case "informacao":
+            case "Informação":
 
                 $icone = "ℹ";
 
                 break;
 
-            case "atencao":
+            case "Atenção":
 
                 $icone = "⚠";
 
                 break;
 
-            case "critico":
+            case "Crítico":
 
                 $icone = "🚨";
 
@@ -544,11 +551,11 @@ if(!$resultEventos){
             $textoEstadoEvento = "OFFLINE";
         }elseif(intval($row['estado']) === 1){
             $textoEstadoEvento = "ATIVADO";
-            if($row['nivel_evento'] === "critico"){
+            if($row['nivel_evento'] === "Crítico"){
                 $classeCardEvento = "alarme";
-            }elseif($row['nivel_evento'] === "atencao"){
+            }elseif($row['nivel_evento'] === "Atenção"){
                 $classeCardEvento = "atencao";
-            }elseif($row['nivel_evento'] === "informacao"){
+            }elseif($row['nivel_evento'] === "Informação"){
                 $classeCardEvento = "eventoInfo";
             }else{
                 $classeCardEvento = "alarme";
@@ -593,13 +600,24 @@ if(!$resultEventos){
         /* =============================================
            HTML DA TABELA DE EVENTOS
         ============================================= */
+        $classeLinhaEvento = "";
+
+        if(
+            !$offline &&
+            intval($row['estado']) === 1 &&
+            $row['nivel_evento'] === "Crítico"
+        ){
+            $classeLinhaEvento = "alarme";
+        }
+
 
         $htmlEventos .= "
 
-        <tr
-            data-id='{$row['id']}'
-            style='background:$cor;'
-        >
+            <tr
+                data-id='{$row['id']}'
+                class='{$classeLinhaEvento}'
+                style='background:$cor;'
+            >
 
             <td class='dragHandle'>
                 ☰
@@ -732,7 +750,10 @@ $dados = [
         str_replace("\n","",$cardsEventos),
 
     "alarmeEvento" =>
-        $alarmeSonoroEvento
+        $alarmeSonoroEvento,
+
+    "alarmeAmbiental" =>
+        $alarmeSonoroAmbiental
 
 ];
 
